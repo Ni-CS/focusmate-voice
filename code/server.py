@@ -26,21 +26,21 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import HTMLResponse, Response, FileResponse
+from focusmate_voice.agents.router import should_handle_with_focusmate, handle_focusmate_or_none
 
 USE_SSL = False
-TTS_START_ENGINE = "orpheus"
+
 TTS_START_ENGINE = "kokoro"
-TTS_START_ENGINE = "coqui"
-TTS_ORPHEUS_MODEL = "Orpheus_3B-1BaseGGUF/mOrpheus_3B-1Base_Q4_K_M.gguf"
 TTS_ORPHEUS_MODEL = "orpheus-3b-0.1-ft-Q8_0-GGUF/orpheus-3b-0.1-ft-q8_0.gguf"
 
 LLM_START_PROVIDER = "ollama"
-#LLM_START_MODEL = "qwen3:30b-a3b"
-LLM_START_MODEL = "hf.co/bartowski/huihui-ai_Mistral-Small-24B-Instruct-2501-abliterated-GGUF:Q4_K_M"
-# LLM_START_PROVIDER = "lmstudio"
-# LLM_START_MODEL = "Qwen3-30B-A3B-GGUF/Qwen3-30B-A3B-Q3_K_L.gguf"
-NO_THINK = False
-DIRECT_STREAM = TTS_START_ENGINE=="orpheus"
+LLM_START_MODEL = "qwen3:8b"
+
+NO_THINK = True
+DIRECT_STREAM = TTS_START_ENGINE == "orpheus"
+
+LANGUAGE = "pt"
+TTS_FINAL_TIMEOUT = 1.0
 
 if __name__ == "__main__":
     logger.info(f"🖥️⚙️ {Colors.apply('[PARAM]').blue} Starting engine: {Colors.apply(TTS_START_ENGINE).blue}")
@@ -65,10 +65,6 @@ if sys.platform == "win32":
 from audio_in import AudioInputProcessor
 from speech_pipeline_manager import SpeechPipelineManager
 from colors import Colors
-
-LANGUAGE = "en"
-# TTS_FINAL_TIMEOUT = 0.5 # unsure if 1.0 is needed for stability
-TTS_FINAL_TIMEOUT = 1.0 # unsure if 1.0 is needed for stability
 
 # --------------------------------------------------------------------
 # Custom no-cache StaticFiles
@@ -633,16 +629,15 @@ class TranscriptionCallbacks:
             self.app.state.SpeechPipelineManager.running_generation.tts_quick_allowed_event.set()
 
     def on_potential_sentence(self, txt: str):
-        """
-        Callback invoked when a potentially complete sentence is detected by the STT.
-
-        Triggers the preparation of a speech generation based on this potential sentence.
-
-        Args:
-            txt: The potential sentence text.
-        """
         logger.debug(f"🖥️🧠 Potential sentence: '{txt}'")
-        # Access global manager state
+
+        # Comandos FocusMate têm efeitos colaterais locais.
+        # Portanto, não devem executar em transcrição parcial/potencial.
+        # Eles serão tratados apenas no final do turno.
+        if should_handle_with_focusmate(txt):
+            logger.info(f"🖥️🎯 FocusMate command detected in potential sentence. Waiting for final turn: '{txt}'")
+            return
+
         self.app.state.SpeechPipelineManager.prepare_generation(txt)
 
     def on_potential_final(self, txt: str):
@@ -696,6 +691,16 @@ class TranscriptionCallbacks:
             "type": "final_user_request",
             "content": user_request_content
         })
+        
+        focusmate_response = handle_focusmate_or_none(user_request_content)
+
+        if focusmate_response is not None:
+            logger.info(f"🖥️🎯 FocusMate handled final request: '{user_request_content}'")
+
+            self.app.state.SpeechPipelineManager.prepare_static_generation(
+                user_text=user_request_content,
+                response_text=focusmate_response,
+            )
 
         # Access global manager state
         if self.app.state.SpeechPipelineManager.is_valid_gen():

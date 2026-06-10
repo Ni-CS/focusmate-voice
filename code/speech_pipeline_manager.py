@@ -983,6 +983,51 @@ class SpeechPipelineManager:
 
     # --- Public Methods ---
 
+    def _static_text_generator(self, text: str):
+        yield text
+
+
+    def prepare_static_generation(self, user_text: str, response_text: str):
+        """
+        Prepara uma geração sem chamar o LLM.
+        Usado para comandos locais do FocusMate: ações já foram executadas,
+        e a resposta textual precisa apenas passar pelo TTS.
+        """
+        id_in_spec = self.generation_counter + 1
+        self.check_abort(
+            user_text,
+            wait_for_finish=True,
+            abort_reason=f"prepare_static_generation for new id {id_in_spec}",
+        )
+
+        self.generation_counter += 1
+        new_gen_id = self.generation_counter
+
+        logger.info(f"🗣️✨🔄 [Gen {new_gen_id}] Preparing static generation for FocusMate: '{user_text[:50]}...'")
+
+        self.llm_generation_active = False
+        self.tts_quick_generation_active = False
+        self.tts_final_generation_active = False
+
+        self.llm_answer_ready_event.clear()
+        self.generator_ready_event.clear()
+
+        self.stop_llm_request_event.clear()
+        self.stop_llm_finished_event.clear()
+        self.stop_tts_quick_request_event.clear()
+        self.stop_tts_quick_finished_event.clear()
+        self.stop_tts_final_request_event.clear()
+        self.stop_tts_final_finished_event.clear()
+
+        self.abort_completed_event.clear()
+        self.abort_block_event.set()
+
+        self.running_generation = RunningGeneration(id=new_gen_id)
+        self.running_generation.text = user_text
+        self.running_generation.llm_generator = self._static_text_generator(response_text)
+
+        self.generator_ready_event.set()
+
     def prepare_generation(self, txt: str):
         """
         Public method to request the preparation of a new speech generation.

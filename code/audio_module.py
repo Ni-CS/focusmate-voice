@@ -120,8 +120,8 @@ class AudioProcessor:
             )
         elif engine == "kokoro":
             self.engine = KokoroEngine(
-                voice="af_heart",
-                default_speed=1.26,
+                voice="pf_dora",
+                default_speed=1.05,
                 trim_silence=True,
                 silence_threshold=0.01,
                 extra_start_ms=25,

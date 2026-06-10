@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local env/config
+.env
+.env.*
+!.env.example
+
+# Local runtime data
+logs/
+*.log
+
+# FocusMate local runtime files
+FocusMateVoice/
+focusmate_voice/logs/
+focusmate_voice/state/screenshots/
+code/focusmate_voice/logs/
+code/focusmate_voice/state/screenshots/
+
+# Generated audio/cache/temp
+*.wav
+*.mp3
+*.ogg
+*.flac
+tmp/
+temp/
+
+# OS/editor
+.DS_Store
+.vscode/
+.idea/
+
+*.pth
