@@ -85,6 +85,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
     curl \
     gosu \
+    xvfb \
+    x11-utils \
+    python3-tk \
+    python3-dev \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

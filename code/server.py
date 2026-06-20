@@ -34,7 +34,7 @@ TTS_START_ENGINE = "kokoro"
 TTS_ORPHEUS_MODEL = "orpheus-3b-0.1-ft-Q8_0-GGUF/orpheus-3b-0.1-ft-q8_0.gguf"
 
 LLM_START_PROVIDER = "ollama"
-LLM_START_MODEL = "qwen3:8b"
+LLM_START_MODEL = "qwen3:4b"
 
 NO_THINK = True
 DIRECT_STREAM = TTS_START_ENGINE == "orpheus"
