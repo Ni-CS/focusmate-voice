@@ -23,6 +23,7 @@ let ttsWorkletNode = null;
 
 let isTTSPlaying = false;
 let ignoreIncomingTTS = false;
+let isRecording = false;
 
 let chatHistory = [];
 let typingUser = "";
@@ -134,10 +135,29 @@ async function startRawPcmCapture() {
     const source = audioContext.createMediaStreamSource(stream);
     source.connect(micWorkletNode);
     setHalListening(true);
+    isRecording = true;
+    halEyeWrapper.setAttribute("data-tooltip", "CLICK TO STOP MIC");
   } catch (err) {
     statusDiv.textContent = "MIC ACCESS DENIED";
     console.error(err);
   }
+}
+
+/* Stop mic but keep socket + TTS alive (listen to response) */
+function stopRecordingOnly() {
+  if (micWorkletNode) { micWorkletNode.disconnect(); micWorkletNode = null; }
+  if (mediaStream) { mediaStream.getAudioTracks().forEach(t => t.stop()); mediaStream = null; }
+  flushRemainder();
+  document.body.classList.remove('hal-listening');
+  isRecording = false;
+  statusDiv.textContent = "WAITING...";
+  halEyeWrapper.setAttribute("data-tooltip", "CLICK TO TALK AGAIN");
+}
+
+/* Re-start mic on an existing open socket */
+async function startRecordingAgain() {
+  if (isRecording) return;
+  await startRawPcmCapture();
 }
 
 async function setupTTSPlayback() {
@@ -170,6 +190,7 @@ function cleanupAudio() {
   if (ttsWorkletNode) { ttsWorkletNode.disconnect(); ttsWorkletNode = null; }
   if (audioContext) { audioContext.close(); audioContext = null; }
   if (mediaStream) { mediaStream.getAudioTracks().forEach(t => t.stop()); mediaStream = null; }
+  isRecording = false;
   clearHalStates();
 }
 
@@ -260,7 +281,10 @@ speedSlider.addEventListener("input", (e) => {
 
 document.getElementById("startBtn").onclick = async () => {
   if (socket && socket.readyState === WebSocket.OPEN) {
-    statusDiv.textContent = "ALREADY RECORDING"; return;
+    if (isRecording) { statusDiv.textContent = "ALREADY RECORDING"; return; }
+    /* already connected but mic off — just restart mic */
+    await startRecordingAgain();
+    return;
   }
   statusDiv.textContent = "INITIALIZING...";
 
@@ -284,11 +308,13 @@ document.getElementById("startBtn").onclick = async () => {
   socket.onclose = () => {
     statusDiv.textContent = "CONNECTION CLOSED";
     flushRemainder(); cleanupAudio(); speedSlider.disabled = true;
+    isRecording = false;
   };
 
   socket.onerror = (err) => {
     statusDiv.textContent = "CONNECTION ERROR";
     cleanupAudio(); console.error(err); speedSlider.disabled = true;
+    isRecording = false;
   };
 };
 
@@ -311,12 +337,15 @@ document.getElementById("copyBtn").onclick = () => {
 /* ---- Click on HAL eye toggles recording ---- */
 const halEyeWrapper = document.getElementById("halEyeWrapper");
 halEyeWrapper.onclick = async () => {
-  if (socket && socket.readyState === WebSocket.OPEN) {
-    document.getElementById("stopBtn").click();
-    halEyeWrapper.setAttribute("data-tooltip", "CLICK TO TALK");
-  } else {
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    /* State: IDLE → connect + start recording */
     document.getElementById("startBtn").click();
-    halEyeWrapper.setAttribute("data-tooltip", "CLICK TO STOP");
+  } else if (isRecording) {
+    /* State: RECORDING → stop mic, keep socket for response */
+    stopRecordingOnly();
+  } else {
+    /* State: CONNECTED (mic off) → resume recording on same session */
+    await startRecordingAgain();
   }
 };
 

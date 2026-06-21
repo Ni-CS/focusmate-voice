@@ -66,13 +66,15 @@
       box-shadow: 0 0 10px rgba(192,57,43,0.25);
     }
     .toolbar .btn:active { transform: scale(0.93); }
+    #stopBtn { color: var(--hal-red-glow); border-color: rgba(192,57,43,0.55); }
+    #stopBtn:hover { background: rgba(192,57,43,0.3); border-color: var(--hal-red-glow); color: #fff; box-shadow: 0 0 14px rgba(192,57,43,0.4); }
     .toolbar .btn.active {
       border-color: var(--hal-red-glow); background: rgba(192,57,43,0.25);
       color: #fff; box-shadow: 0 0 12px rgba(192,57,43,0.3);
     }
     .toolbar .btn:disabled { opacity: 0.25; cursor: default; }
     .toolbar .btn svg { width: 14px; height: 14px; }
-    #startBtn, #stopBtn { display: none !important; }
+    #startBtn { display: none !important; }
 
     .speed-control { flex: 1; display: flex; flex-direction: column; justify-content: center; margin: 0 2px; }
     #speedSlider {
@@ -257,6 +259,13 @@
     </div>
 
     <div class="toolbar">
+      <button id="stopBtn" class="btn" title="Disconnect">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+          <line x1="12" y1="2" x2="12" y2="12"/>
+        </svg>
+      </button>
+
       <button id="chatToggle" class="btn" title="Show conversation">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -283,7 +292,6 @@
       </button>
 
       <button id="startBtn" title="Start voice chat"></button>
-      <button id="stopBtn" title="Stop voice chat"></button>
     </div>
   </div>
 
