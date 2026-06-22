@@ -12,8 +12,6 @@
 
 const statusDiv     = document.getElementById("status");
 const messagesDiv   = document.getElementById("messages");
-const speedSlider   = document.getElementById("speedSlider");
-speedSlider.disabled = true;
 
 let socket = null;
 let audioContext = null;
@@ -24,6 +22,7 @@ let ttsWorkletNode = null;
 let isTTSPlaying = false;
 let ignoreIncomingTTS = false;
 let isRecording = false;
+let selectedMicId = '';
 
 let chatHistory = [];
 let typingUser = "";
@@ -109,12 +108,14 @@ function clearHalStates() {
 
 async function startRawPcmCapture() {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const constraints = {
       audio: {
         sampleRate: { ideal: 24000 }, channelCount: 1,
         echoCancellation: true, noiseSuppression: true
       }
-    });
+    };
+    if (selectedMicId) constraints.audio.deviceId = { exact: selectedMicId };
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
     mediaStream = stream;
     initAudioContext();
     await audioContext.audioWorklet.addModule('/static/pcmWorkletProcessor.js');
@@ -271,14 +272,6 @@ document.getElementById("clearBtn").onclick = () => {
   }
 };
 
-speedSlider.addEventListener("input", (e) => {
-  const speedValue = parseInt(e.target.value);
-  if (socket && socket.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify({ type: 'set_speed', speed: speedValue }));
-  }
-  console.log("Speed setting changed to:", speedValue);
-});
-
 document.getElementById("startBtn").onclick = async () => {
   if (socket && socket.readyState === WebSocket.OPEN) {
     if (isRecording) { statusDiv.textContent = "ALREADY RECORDING"; return; }
@@ -295,7 +288,6 @@ document.getElementById("startBtn").onclick = async () => {
     statusDiv.textContent = "CONNECTED";
     await startRawPcmCapture();
     await setupTTSPlayback();
-    speedSlider.disabled = false;
   };
 
   socket.onmessage = (evt) => {
@@ -307,13 +299,13 @@ document.getElementById("startBtn").onclick = async () => {
 
   socket.onclose = () => {
     statusDiv.textContent = "CONNECTION CLOSED";
-    flushRemainder(); cleanupAudio(); speedSlider.disabled = true;
+    flushRemainder(); cleanupAudio();
     isRecording = false;
   };
 
   socket.onerror = (err) => {
     statusDiv.textContent = "CONNECTION ERROR";
-    cleanupAudio(); console.error(err); speedSlider.disabled = true;
+    cleanupAudio(); console.error(err);
     isRecording = false;
   };
 };
@@ -323,15 +315,6 @@ document.getElementById("stopBtn").onclick = () => {
     flushRemainder(); socket.close();
   }
   cleanupAudio(); statusDiv.textContent = "STOPPED";
-};
-
-document.getElementById("copyBtn").onclick = () => {
-  const text = chatHistory
-    .map(msg => `${msg.role.charAt(0).toUpperCase() + msg.role.slice(1)}: ${msg.content}`)
-    .join('\n');
-  navigator.clipboard.writeText(text)
-    .then(() => console.log("Conversation copied to clipboard"))
-    .catch(err => console.error("Copy failed:", err));
 };
 
 /* ---- Click on HAL eye toggles recording ---- */
@@ -349,6 +332,20 @@ halEyeWrapper.onclick = async () => {
   }
 };
 
+/* ---- Resize Electron window to match widget size ---- */
+function resizeElectronWindow() {
+  if (!window.halWindow || !window.halWindow.resize) return;
+  const isChatVisible = appContainer.classList.contains('chat-visible');
+  const isMicOpen = micDropdown.classList.contains('open');
+  if (isMicOpen) {
+    window.halWindow.resize(360, 420);
+  } else if (isChatVisible) {
+    window.halWindow.resize(360, 560);
+  } else {
+    window.halWindow.resize(240, 290);
+  }
+}
+
 /* ---- Toggle conversation panel inside widget ---- */
 const appContainer = document.getElementById("app");
 const chatToggleBtn = document.getElementById("chatToggle");
@@ -358,7 +355,96 @@ chatToggleBtn.onclick = () => {
   chatToggleBtn.title = isVisible ? "Hide conversation" : "Show conversation";
   chatToggleBtn.classList.toggle("active", isVisible);
   if (isVisible) renderMessages();
+  /* Wait for CSS transition to finish, then resize Electron window */
+  setTimeout(resizeElectronWindow, 550);
 };
+
+// ── Microphone selector ──────────────────────────────────────────────
+const micBtn = document.getElementById("micBtn");
+const micDropdown = document.getElementById("micDropdown");
+
+async function populateMicList() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter(d => d.kind === 'audioinput');
+    /* Keep the close button, clear the rest */
+    const closeBtn = document.getElementById('micDropdownClose');
+    micDropdown.innerHTML = '';
+    if (closeBtn) micDropdown.appendChild(closeBtn);
+    const title = document.createElement('div');
+    title.className = 'mic-dropdown-title';
+    title.textContent = 'MICROPHONE';
+    micDropdown.appendChild(title);
+    if (mics.length === 0) {
+      const opt = document.createElement('div');
+      opt.className = 'mic-option';
+      opt.textContent = 'No microphones found';
+      micDropdown.appendChild(opt);
+      return;
+    }
+    mics.forEach(d => {
+      const opt = document.createElement('div');
+      opt.className = 'mic-option' + (d.deviceId === selectedMicId ? ' active' : '');
+      opt.textContent = d.label || `Microphone ${mics.indexOf(d) + 1}`;
+      opt.title = opt.textContent;
+      opt.onclick = () => {
+        selectedMicId = d.deviceId;
+        micDropdown.classList.remove('open');
+        if (closeBtn) closeBtn.style.display = '';
+        resizeElectronWindow();
+      };
+      micDropdown.appendChild(opt);
+    });
+  } catch (err) {
+    console.error('enumerateDevices failed:', err);
+  }
+}
+
+micBtn.onclick = (e) => {
+  e.stopPropagation();
+  const isOpen = micDropdown.classList.toggle('open');
+  if (isOpen) {
+    populateMicList();
+    if (closeBtn) closeBtn.style.display = 'none';
+    resizeElectronWindow();
+  } else {
+    if (closeBtn) closeBtn.style.display = '';
+    resizeElectronWindow();
+  }
+};
+
+document.addEventListener('click', (e) => {
+  if (!micBtn.contains(e.target) && !micDropdown.contains(e.target)) {
+    if (micDropdown.classList.contains('open')) {
+      micDropdown.classList.remove('open');
+      if (closeBtn) closeBtn.style.display = '';
+      resizeElectronWindow();
+    }
+  }
+});
+
+navigator.mediaDevices.addEventListener('devicechange', () => {
+  if (micDropdown.classList.contains('open')) populateMicList();
+});
+
+// Close button (Electron only)
+const closeBtn = document.getElementById('closeBtn');
+if (closeBtn) {
+  closeBtn.onclick = () => {
+    if (window.halWindow && window.halWindow.quit) window.halWindow.quit();
+  };
+}
+
+// Mic dropdown close button
+const micDropdownClose = document.getElementById('micDropdownClose');
+if (micDropdownClose) {
+  micDropdownClose.onclick = (e) => {
+    e.stopPropagation();
+    micDropdown.classList.remove('open');
+    if (closeBtn) closeBtn.style.display = '';
+    resizeElectronWindow();
+  };
+}
 
 // First render
 renderMessages();

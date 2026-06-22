@@ -38,6 +38,30 @@
       user-select: none; z-index: 100;
     }
 
+    /* ── Electron adjustments: fill window, drag regions, close btn ── */
+    body.is-electron #app {
+      position: relative; bottom: auto; left: auto;
+      width: 100%; height: auto;
+      border-radius: 0;
+    }
+    body.is-electron .scanlines { display: none; }
+    body.is-electron .hal-header { -webkit-app-region: drag; cursor: move; }
+    body.is-electron .hal-eye-wrapper { -webkit-app-region: no-drag; }
+    body.is-electron .toolbar { -webkit-app-region: drag; }
+    body.is-electron .toolbar .btn,
+    body.is-electron .toolbar .mic-selector-wrap,
+    body.is-electron .mic-dropdown,
+    body.is-electron .close-btn { -webkit-app-region: no-drag; }
+    body.is-electron .close-btn {
+      display: flex; position: absolute; top: 6px; right: 6px;
+      width: 20px; height: 20px; align-items: center; justify-content: center;
+      background: none; border: none; color: var(--hal-text-dim);
+      cursor: pointer; font-size: 14px; line-height: 1; z-index: 210;
+      border-radius: 50%; transition: background 0.2s, color 0.2s;
+    }
+    body.is-electron .close-btn:hover { background: rgba(231,76,60,0.3); color: #fff; }
+    .close-btn { display: none; }
+
     body.hal-listening #app {
       box-shadow: 0 0 60px rgba(46,204,113,0.4), inset 0 0 24px rgba(0,0,0,0.55);
     }
@@ -76,22 +100,38 @@
     .toolbar .btn svg { width: 14px; height: 14px; }
     #startBtn { display: none !important; }
 
-    .speed-control { flex: 1; display: flex; flex-direction: column; justify-content: center; margin: 0 2px; }
-    #speedSlider {
-      -webkit-appearance: none; appearance: none; width: 100%; height: 3px;
-      background: rgba(192,57,43,0.25); border-radius: 2px; outline: none;
+    .mic-selector-wrap { position: relative; }
+    .mic-dropdown {
+      display: none; position: absolute; top: 0; left: 0; right: 0;
+      bottom: 0; z-index: 200;
+      background: rgba(5,5,5,0.97);
+      border-radius: 18px; padding: 14px 14px 8px;
+      overflow-y: auto;
     }
-    #speedSlider::-webkit-slider-thumb {
-      -webkit-appearance: none; appearance: none;
-      width: 12px; height: 12px; background: var(--hal-red-glow);
-      border-radius: 50%; cursor: pointer; box-shadow: 0 0 8px var(--hal-red);
-      border: 2px solid var(--hal-dark);
+    .mic-dropdown.open { display: flex; flex-direction: column; gap: 4px; }
+    .mic-dropdown::-webkit-scrollbar { width: 3px; }
+    .mic-dropdown::-webkit-scrollbar-thumb { background: var(--hal-red); border-radius: 2px; }
+    .mic-option {
+      padding: 8px 10px; cursor: pointer; font-size: 0.72rem;
+      color: var(--hal-text-dim); letter-spacing: 0.5px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      border-radius: 8px; transition: background 0.15s ease, color 0.15s ease;
     }
-    .speed-labels {
-      display: flex; justify-content: space-between;
-      font-size: 0.55rem; color: var(--hal-text-dim); margin-top: 3px;
-      letter-spacing: 1px; text-transform: uppercase;
+    .mic-option:hover { background: rgba(192,57,43,0.2); color: #fff; }
+    .mic-option.active { color: var(--hal-red-glow); background: rgba(192,57,43,0.15); }
+    .mic-dropdown-title {
+      font-size: 0.6rem; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--hal-red-glow); margin-bottom: 4px; padding: 0 4px;
+      flex-shrink: 0;
     }
+    .mic-dropdown-close {
+      position: absolute; top: 8px; right: 8px;
+      width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+      background: none; border: none; color: var(--hal-text-dim);
+      cursor: pointer; font-size: 16px; line-height: 1; border-radius: 50%;
+      transition: background 0.2s, color 0.2s; z-index: 5;
+    }
+    .mic-dropdown-close:hover { background: rgba(231,76,60,0.3); color: #fff; }
 
     /* HAL Header */
     .hal-header {
@@ -242,12 +282,16 @@
   <div class="scanlines"></div>
 
   <div id="app">
+    <button class="close-btn" id="closeBtn" title="Close">×</button>
     <div class="corner-glow top-left"></div>
     <div class="corner-glow top-right"></div>
     <div class="corner-glow bottom-left"></div>
     <div class="corner-glow bottom-right"></div>
 
     <div class="messages" id="messages"></div>
+    <div id="micDropdown" class="mic-dropdown">
+      <button class="mic-dropdown-close" id="micDropdownClose" title="Close">&times;</button>
+    </div>
 
     <div class="hal-header">
       <div class="hal-eye-wrapper" id="halEyeWrapper" data-tooltip="CLICK TO TALK">
@@ -272,22 +316,21 @@
         </svg>
       </button>
 
-      <div class="speed-control">
-        <input type="range" id="speedSlider" min="0" max="100" value="0">
-        <div class="speed-labels"><span>Fast</span><span>Slow</span></div>
+      <div class="mic-selector-wrap">
+        <button id="micBtn" class="btn" title="Select microphone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
       </div>
 
       <button id="clearBtn" class="btn" title="Reset conversation">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="23 4 23 10 17 10"/>
           <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-        </svg>
-      </button>
-
-      <button id="copyBtn" class="btn" title="Copy conversation">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
         </svg>
       </button>
 

@@ -1,56 +1,152 @@
 # FocusMate Voice
 
-FocusMate Voice é um assistente vocal local para sessões de estudo e produtividade acadêmica, desenvolvido a partir do projeto RealtimeVoiceChat.
+Assistente vocal local para sessões de estudo e produtividade acadêmica, com interface HAL 9000.
 
-O sistema permite conversar por voz com um agente local e executar ações simples no computador, como:
+Converse por voz com um agente local e execute ações no computador:
 
-- iniciar uma sessão de estudo;
-- criar uma nota Markdown da sessão;
-- planejar tarefas de estudo;
-- consultar o tempo restante;
-- registrar anotações por voz;
-- abrir pesquisas no navegador;
-- abrir o Spotify Desktop e buscar playlists;
-- finalizar a sessão com resumo salvo.
+- Iniciar sessão de estudo
+- Criar nota Markdown da sessão
+- Planejar tarefas de estudo
+- Consultar tempo restante
+- Registrar anotações por voz
+- Abrir pesquisas no navegador
+- Abrir Spotify e buscar playlists
+- Finalizar sessão com resumo salvo
 
-## Arquitetura
+## Interface HAL 9000
 
-O projeto é estruturado como um sistema multiagente:
+O widget flutuante no canto da tela funciona em 3 estados:
 
-- Router: identifica se o comando deve ser tratado pelo FocusMate ou pelo LLM comum.
-- Orquestrador: coordena a execução dos agentes.
-- Agente de planejamento: cria plano de estudo conforme tema e duração.
-- Agente de memória: consulta notas anteriores.
-- Agente de busca: abre pesquisas no navegador e registra na nota.
-- Agente de foco: controla música/timer.
-- Agente de controle do PC: executa ações locais com ferramentas Python/PyAutoGUI.
-- Agente de resumo: finaliza a sessão com base na nota real.
+| Estado | Cor do olho | Ação ao clicar |
+|---|---|---|
+| Desconectado | Vermelho pulsante | Conecta e liga o microfone |
+| Gravando | Verde pulsante | Desliga o microfone (mantém conexão) |
+| Conectado (mic off) | Vermelho suave | Religa o microfone na mesma sessão |
 
-## Base do projeto
+O botão **⚡ power** na toolbar desconecta tudo de verdade. O ícone de balão expande o chat dentro do widget.
 
-Este projeto deriva de RealtimeVoiceChat, que fornece a base de conversa em tempo real por voz usando FastAPI, WebSockets, RealtimeSTT, RealtimeTTS e LLM local via Ollama.
+Disponível como app desktop (Electron) ou pelo navegador em `http://localhost:8000`.
 
-## Execução em desenvolvimento
+## Execução rápida
 
-```bash
-cd code
-source ../.venv/bin/activate
-PYTHONPATH=. python test_focusmate_session.py
-```
-
-Para rodar com voz:
+### Com Docker + Electron (recomendado)
 
 ```bash
-cd code
-source ../.venv/bin/activate
-python server.py
+# 1. Build
+docker compose build
+
+# 2. Subir backend
+docker compose up -d
+
+# 3. Puxar modelo LLM
+docker compose exec ollama ollama pull qwen3:4b
+
+# 4. Instalar Electron (primeira vez)
+cd electron && npm install && cd ..
+
+# 5. Iniciar tudo
+./start-hal.sh        # Linux
+start-hal.bat          # Windows
 ```
 
-Acesse:
+### Pelo navegador (sem Electron)
 
-`http://localhost:8000`
+```bash
+docker compose up -d
+docker compose exec ollama ollama pull qwen3:4b
+```
 
-## Exemplos de comandos
+Acesse `http://localhost:8000` e autorize o microfone.
+
+## Arquitetura multiagente
+
+```
+┌─────────────┐    WebSocket     ┌──────────────┐
+│  HAL 9000    │ ◄──────────────► │  FastAPI      │
+│  (Frontend)  │   áudio + JSON   │  (Backend)    │
+└─────────────┘                   └──────┬───────┘
+                                         │
+                                    ┌────┴────┐
+                                    │ Router   │
+                                    └────┬────┘
+                                         │
+                            ┌────────────┼────────────┐
+                            ▼            ▼            ▼
+                      ┌──────────┐ ┌──────────┐ ┌──────────┐
+                      │ Focus    │ │ Memória  │ │ Busca    │
+                      │ Agent    │ │ Agent    │ │ Agent    │
+                      └──────────┘ └──────────┘ └──────────┘
+                            │
+                   ┌────────┼────────┐
+                   ▼        ▼        ▼
+              ┌────────┐ ┌──────┐ ┌──────┐
+              │ Planner │ │ Timer│ │ PC   │
+              │ Agent   │ │ Agent│ │ Agent│
+              └────────┘ └──────┘ └──────┘
+```
+
+- **Router**: direciona o comando para o agente correto
+- **Orquestrador**: coordena a execução
+- **Agente de foco**: música, timer, sessão
+- **Agente de planejamento**: plano de estudo
+- **Agente de memória**: consulta notas anteriores
+- **Agente de busca**: pesquisas no navegador
+- **Agente de controle do PC**: ações locais (PyAutoGUI)
+- **Agente de resumo**: finaliza sessão com nota salva
+
+## Estrutura do projeto
+
+```
+focusmate-voice/
+├── code/                        # Backend Python
+│   ├── server.py                # FastAPI + WebSocket
+│   ├── static/                  # Frontend HAL 9000
+│   │   ├── index.html           # Interface (CSS embutido)
+│   │   ├── app.js               # Lógica do frontend
+│   │   ├── pcmWorkletProcessor.js
+│   │   └── ttsPlaybackProcessor.js
+│   ├── focusmate_voice/         # Sistema multiagente
+│   │   ├── agents/              # Router, orquestrador, foco, etc.
+│   │   ├── config/
+│   │   ├── schemas/
+│   │   ├── state/
+│   │   └── tools/               # Browser, Spotify, PyAutoGUI, etc.
+│   ├── audio_module.py          # Engines TTS
+│   ├── llm_module.py            # Providers LLM
+│   └── transcribe.py            # STT (faster-whisper)
+├── electron/                    # App desktop Electron
+│   ├── main.js                  # BrowserWindow, tray, splash
+│   ├── preload.js
+│   ├── package.json
+│   └── assets/                  # Ícones (tray + app)
+├── docker-compose.yml
+├── Dockerfile
+├── entrypoint.sh
+├── start-hal.sh                 # Inicialização (Linux)
+├── start-hal.bat                # Inicialização (Windows)
+└── requirements.txt
+```
+
+## Configuração
+
+Edite os arquivos em `code/` **antes** de `docker compose build`:
+
+| Arquivo | O que configurar |
+|---|---|
+| `server.py` | Modelo LLM (`LLM_START_MODEL`), engine TTS (`START_ENGINE`) |
+| `system_prompt.txt` | Personalidade do agente |
+| `transcribe.py` | Modelo Whisper, idioma, sensibilidade |
+
+## Comandos úteis
+
+```bash
+docker compose logs -f app      # Logs do backend
+docker compose logs -f ollama   # Logs do LLM
+docker compose down              # Parar tudo
+docker compose build && docker compose up -d   # Rebuild
+```
+
+## Exemplos de comandos por voz
 
 ```
 Inicia uma sessão de estudo sobre redes neurais por 30 minutos.
@@ -61,3 +157,6 @@ Quanto tempo falta?
 Finalizar sessão.
 ```
 
+## Base do projeto
+
+Deriva de [RealtimeVoiceChat](https://github.com/KoljaB/RealtimeVoiceChat), que fornece a base de conversa em tempo real por voz (FastAPI, WebSockets, RealtimeSTT, RealtimeTTS, LLM local via Ollama).
