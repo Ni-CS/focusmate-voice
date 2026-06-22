@@ -41,7 +41,8 @@ docker compose up -d
 # 3. Puxar modelo LLM
 docker compose exec ollama ollama pull qwen3:4b
 
-# 4. Instalar Electron (primeira vez)
+# 4. Instalar Node.js e Electron (primeira vez)
+#    Requer Node.js instalado (https://nodejs.org)
 cd electron && npm install && cd ..
 
 # 5. Iniciar tudo
